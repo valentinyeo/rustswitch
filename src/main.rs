@@ -251,11 +251,171 @@ mod win_app {
         static ENUM_ACC: RefCell<(HWND, Vec<WindowItem>)> = const { RefCell::new((null_mut(), Vec::new())) };
     }
 
-    fn with_state<F, R>(f: F) -> R
+    fn with_state<F, R>(f: F) -> Option<R>
     where
         F: FnOnce(&mut WinState) -> R,
     {
-        STATE.with(|c| f(c.borrow_mut().as_mut().expect("state initialized")))
+        STATE.with(|c| {
+            let mut b = c.try_borrow_mut().ok()?;
+            Some(f(b.as_mut()?))
+        })
+    }
+
+    enum SwitchEffect {
+        None,
+        Layout {
+            hwnd: HWND,
+            w: i32,
+            h: i32,
+        },
+        Show {
+            hwnd: HWND,
+            w: i32,
+            h: i32,
+            release_alt: bool,
+        },
+        Hide(HWND),
+        ActivateWindow {
+            overlay: HWND,
+            target: HWND,
+            release_alt: bool,
+        },
+        LaunchPath {
+            overlay: HWND,
+            path: String,
+            release_alt: bool,
+        },
+        OpenUrl {
+            overlay: HWND,
+            url: String,
+            release_alt: bool,
+        },
+    }
+
+    unsafe fn apply_layout_hwnd(hwnd: HWND, w: i32, h: i32) {
+        let sw = GetSystemMetrics(SM_CXSCREEN);
+        let sh = GetSystemMetrics(SM_CYSCREEN);
+        let x = (sw - w) / 2;
+        let y = (sh - h) / 3;
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            x,
+            y,
+            w,
+            h,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        let corner: u32 = DWMWCP_ROUND as u32;
+        if DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&corner as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        ) != 0
+        {
+            let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 20, 20);
+            if !rgn.is_null() && SetWindowRgn(hwnd, rgn, 1) == 0 {
+                DeleteObject(rgn);
+            }
+        }
+    }
+
+    unsafe fn focus_overlay_hwnd(hwnd: HWND) {
+        ShowWindow(hwnd, SW_SHOW);
+        let cur_tid = GetCurrentThreadId();
+        let fg = GetForegroundWindow();
+        let fg_tid = if fg.is_null() {
+            0
+        } else {
+            GetWindowThreadProcessId(fg, null_mut())
+        };
+        let att = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        SetActiveWindow(hwnd);
+        SetFocus(hwnd);
+        if att {
+            AttachThreadInput(cur_tid, fg_tid, 0);
+        }
+    }
+
+    unsafe fn apply_switch_effect(effect: SwitchEffect) {
+        match effect {
+            SwitchEffect::None => {}
+            SwitchEffect::Layout { hwnd, w, h } => {
+                apply_layout_hwnd(hwnd, w, h);
+                InvalidateRect(hwnd, null(), 0);
+            }
+            SwitchEffect::Show {
+                hwnd,
+                w,
+                h,
+                release_alt,
+            } => {
+                if release_alt {
+                    keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                }
+                apply_layout_hwnd(hwnd, w, h);
+                focus_overlay_hwnd(hwnd);
+                InvalidateRect(hwnd, null(), 0);
+            }
+            SwitchEffect::Hide(hwnd) => {
+                ShowWindow(hwnd, SW_HIDE);
+            }
+            SwitchEffect::ActivateWindow {
+                overlay,
+                target,
+                release_alt,
+            } => {
+                ShowWindow(overlay, SW_HIDE);
+                activate_hwnd(target);
+                if release_alt {
+                    keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                }
+            }
+            SwitchEffect::LaunchPath {
+                overlay,
+                path,
+                release_alt,
+            } => {
+                ShowWindow(overlay, SW_HIDE);
+                let verb = to_wide("open");
+                let target = to_wide(&path);
+                ShellExecuteW(
+                    null_mut(),
+                    verb.as_ptr(),
+                    target.as_ptr(),
+                    null(),
+                    null(),
+                    SW_SHOW,
+                );
+                if release_alt {
+                    keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                }
+            }
+            SwitchEffect::OpenUrl {
+                overlay,
+                url,
+                release_alt,
+            } => {
+                ShowWindow(overlay, SW_HIDE);
+                let verb = to_wide("open");
+                let edge = to_wide("msedge");
+                let args = to_wide(&url);
+                ShellExecuteW(
+                    null_mut(),
+                    verb.as_ptr(),
+                    edge.as_ptr(),
+                    args.as_ptr(),
+                    null(),
+                    SW_SHOW,
+                );
+                if release_alt {
+                    keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                }
+            }
+        }
     }
 
     unsafe extern "system" fn enum_windows_cb(hwnd: HWND, _lp: LPARAM) -> i32 {
@@ -449,60 +609,32 @@ mod win_app {
             LIST_TOP + (self.core.visible_rows() as i32) * ROW_HEIGHT + PADDING + VERSION_FOOTER_H
         }
 
-        fn update_layout(&mut self) {
+        fn compute_layout(&mut self) -> (i32, i32) {
             unsafe {
                 let sw = GetSystemMetrics(SM_CXSCREEN);
-                let sh = GetSystemMetrics(SM_CYSCREEN);
                 let w = (sw / 3).clamp(560, 720).min(sw - 80);
                 self.overlay_width = w;
-                let h = self.desired_height();
-                let x = (sw - w) / 2;
-                let y = (sh - h) / 3;
-                SetWindowPos(
-                    self.overlay_hwnd,
-                    null_mut(),
-                    x,
-                    y,
-                    w,
-                    h,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-                let corner: u32 = DWMWCP_ROUND as u32;
-                if DwmSetWindowAttribute(
-                    self.overlay_hwnd,
-                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                    (&corner as *const u32).cast(),
-                    std::mem::size_of::<u32>() as u32,
-                ) != 0
-                {
-                    let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 20, 20);
-                    if !rgn.is_null() && SetWindowRgn(self.overlay_hwnd, rgn, 1) == 0 {
-                        DeleteObject(rgn);
-                    }
-                }
+                (w, self.desired_height())
             }
         }
 
-        fn focus_overlay(&mut self) {
-            self.update_layout();
-            unsafe {
-                ShowWindow(self.overlay_hwnd, SW_SHOW);
-                let cur_tid = GetCurrentThreadId();
-                let fg = GetForegroundWindow();
-                let fg_tid = if fg.is_null() {
-                    0
-                } else {
-                    GetWindowThreadProcessId(fg, null_mut())
-                };
-                let att =
-                    fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
-                BringWindowToTop(self.overlay_hwnd);
-                SetForegroundWindow(self.overlay_hwnd);
-                SetActiveWindow(self.overlay_hwnd);
-                SetFocus(self.overlay_hwnd);
-                if att {
-                    AttachThreadInput(cur_tid, fg_tid, 0);
-                }
+        fn prepare_layout(&mut self) -> SwitchEffect {
+            let (w, h) = self.compute_layout();
+            SwitchEffect::Layout {
+                hwnd: self.overlay_hwnd,
+                w,
+                h,
+            }
+        }
+
+        fn prepare_show(&mut self, release_alt: bool) -> SwitchEffect {
+            let (w, h) = self.compute_layout();
+            self.visible = true;
+            SwitchEffect::Show {
+                hwnd: self.overlay_hwnd,
+                w,
+                h,
+                release_alt,
             }
         }
 
@@ -524,13 +656,11 @@ mod win_app {
             }
         }
 
-        fn hide(&mut self) {
-            unsafe {
-                ShowWindow(self.overlay_hwnd, SW_HIDE);
-            }
+        fn prepare_hide(&mut self) -> SwitchEffect {
             self.visible = false;
             self.core.alttab_mode = false;
             self.stop_modifier_watch();
+            SwitchEffect::Hide(self.overlay_hwnd)
         }
 
         fn refresh(&mut self) {
@@ -544,48 +674,37 @@ mod win_app {
             }
         }
 
-        fn activate_selected(&mut self) {
+        fn prepare_activate(&mut self, release_alt: bool) -> SwitchEffect {
             let Some(idx) = self.core.selected_target_index() else {
-                self.hide();
-                return;
+                return self.prepare_hide();
             };
+            let overlay = self.overlay_hwnd;
             match self.core.effective_mode() {
                 Mode::Switcher => {
                     let target = self.core.windows[idx].hwnd_id as HWND;
-                    self.hide();
-                    activate_hwnd(target);
+                    let _ = self.prepare_hide();
+                    SwitchEffect::ActivateWindow {
+                        overlay,
+                        target,
+                        release_alt,
+                    }
                 }
                 Mode::Launcher => {
                     let path = self.core.launch_items[idx].path.clone();
-                    self.hide();
-                    let verb = to_wide("open");
-                    let target = to_wide(&path);
-                    unsafe {
-                        ShellExecuteW(
-                            null_mut(),
-                            verb.as_ptr(),
-                            target.as_ptr(),
-                            null(),
-                            null(),
-                            SW_SHOW,
-                        );
+                    let _ = self.prepare_hide();
+                    SwitchEffect::LaunchPath {
+                        overlay,
+                        path,
+                        release_alt,
                     }
                 }
                 Mode::Bookmarks => {
                     let url = self.core.bookmarks[idx].url.clone();
-                    self.hide();
-                    let verb = to_wide("open");
-                    let edge = to_wide("msedge");
-                    let args = to_wide(&url);
-                    unsafe {
-                        ShellExecuteW(
-                            null_mut(),
-                            verb.as_ptr(),
-                            edge.as_ptr(),
-                            args.as_ptr(),
-                            null(),
-                            SW_SHOW,
-                        );
+                    let _ = self.prepare_hide();
+                    SwitchEffect::OpenUrl {
+                        overlay,
+                        url,
+                        release_alt,
                     }
                 }
             }
@@ -813,30 +932,34 @@ mod win_app {
             }
             WM_ERASEBKGND => 1,
             WM_TIMER if wp == ALTTAB_TIMER_ID => {
-                with_state(|st| {
+                let eff = with_state(|st| {
                     if !st.core.alttab_mode {
                         st.stop_modifier_watch();
-                        return;
+                        return SwitchEffect::None;
                     }
                     if !is_async_down(VK_CONTROL) || !is_async_down(VK_MENU) {
                         st.stop_modifier_watch();
-                        st.activate_selected();
-                        keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                        return st.prepare_activate(true);
                     }
-                });
+                    SwitchEffect::None
+                })
+                .unwrap_or(SwitchEffect::None);
+                apply_switch_effect(eff);
                 0
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
-                with_state(|st| match wp as u16 {
-                    x if x == VK_ESCAPE => st.hide(),
-                    x if x == VK_RETURN => st.activate_selected(),
+                let eff = with_state(|st| match wp as u16 {
+                    x if x == VK_ESCAPE => st.prepare_hide(),
+                    x if x == VK_RETURN => st.prepare_activate(false),
                     x if x == VK_UP => {
                         st.core.move_up();
                         InvalidateRect(hwnd, null(), 0);
+                        SwitchEffect::None
                     }
                     x if x == VK_DOWN => {
                         st.core.move_down();
                         InvalidateRect(hwnd, null(), 0);
+                        SwitchEffect::None
                     }
                     x if x == VK_TAB => {
                         if GetKeyState(VK_SHIFT as i32) < 0 {
@@ -845,36 +968,38 @@ mod win_app {
                             st.core.cycle_next();
                         }
                         InvalidateRect(hwnd, null(), 0);
+                        SwitchEffect::None
                     }
                     x if x == VK_Q && GetKeyState(VK_CONTROL as i32) < 0 => {
                         if let Some(removed) = st.core.remove_selected_window() {
                             PostMessageW(removed.hwnd_id as HWND, WM_CLOSE, 0, 0);
-                            st.update_layout();
-                            InvalidateRect(hwnd, null(), 0);
+                            st.prepare_layout()
+                        } else {
+                            SwitchEffect::None
                         }
                     }
                     x if x == VK_SPACE => {
                         if st.core.alttab_mode {
                             st.core.alttab_mode = false;
                             st.stop_modifier_watch();
-                            keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
                             st.core.clear_query();
-                            st.focus_overlay();
-                            InvalidateRect(hwnd, null(), 0);
+                            st.prepare_show(true)
                         } else if GetKeyState(VK_SHIFT as i32) < 0 {
                             st.core.base_mode = st.core.base_mode.cycle();
                             st.refresh();
-                            st.update_layout();
-                            InvalidateRect(hwnd, null(), 0);
+                            st.prepare_layout()
+                        } else {
+                            SwitchEffect::None
                         }
                     }
                     x if x == VK_BACK => {
                         st.core.pop_char();
-                        st.update_layout();
-                        InvalidateRect(hwnd, null(), 0);
+                        st.prepare_layout()
                     }
-                    _ => {}
-                });
+                    _ => SwitchEffect::None,
+                })
+                .unwrap_or(SwitchEffect::None);
+                apply_switch_effect(eff);
                 0
             }
             WM_CHAR => {
@@ -882,11 +1007,12 @@ mod win_app {
                 let shift_space = code == 0x20 && GetKeyState(VK_SHIFT as i32) < 0;
                 if code >= 0x20 && code != 0x7F && !shift_space {
                     if let Some(ch) = char::from_u32(code) {
-                        with_state(|st| {
+                        let eff = with_state(|st| {
                             st.core.push_char(ch);
-                            st.update_layout();
-                            InvalidateRect(hwnd, null(), 0);
-                        });
+                            st.prepare_layout()
+                        })
+                        .unwrap_or(SwitchEffect::None);
+                        apply_switch_effect(eff);
                     }
                 }
                 0
@@ -895,23 +1021,31 @@ mod win_app {
                 let mouse_y = ((lp as usize >> 16) & 0xFFFF) as u16 as i16 as i32;
                 if mouse_y >= LIST_TOP {
                     let row = (mouse_y - LIST_TOP) / ROW_HEIGHT;
-                    with_state(|st| {
+                    let eff = with_state(|st| {
                         let idx = st.core.scroll_offset + row as usize;
                         if idx < st.core.filtered_indices.len() {
                             st.core.selected = idx;
-                            st.activate_selected();
+                            st.prepare_activate(false)
+                        } else {
+                            SwitchEffect::None
                         }
-                    });
+                    })
+                    .unwrap_or(SwitchEffect::None);
+                    apply_switch_effect(eff);
                 }
                 0
             }
             WM_ACTIVATE => {
                 if (wp & 0xFFFF) == WA_INACTIVE as usize {
-                    with_state(|st| {
+                    let eff = with_state(|st| {
                         if st.visible {
-                            st.hide();
+                            st.prepare_hide()
+                        } else {
+                            SwitchEffect::None
                         }
-                    });
+                    })
+                    .unwrap_or(SwitchEffect::None);
+                    apply_switch_effect(eff);
                 }
                 0
             }
@@ -1048,29 +1182,29 @@ mod win_app {
                     core,
                 });
             });
-            with_state(|st| st.update_layout());
+            let init_layout = with_state(|st| st.prepare_layout()).unwrap_or(SwitchEffect::None);
+            apply_switch_effect(init_layout);
             register_autostart();
 
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
                 if msg.message == WM_HOTKEY {
-                    with_state(|st| match msg.wParam as i32 {
+                    let eff = with_state(|st| match msg.wParam as i32 {
                         HOTKEY_TOGGLE => {
                             if st.visible {
-                                st.hide();
+                                st.prepare_hide()
                             } else {
                                 st.core.base_mode = Mode::Switcher;
                                 st.core.alttab_mode = false;
                                 st.refresh();
-                                st.focus_overlay();
-                                st.visible = true;
-                                InvalidateRect(st.overlay_hwnd, null(), 0);
+                                st.prepare_show(false)
                             }
                         }
                         HOTKEY_ALTTAB_NEXT => {
                             if st.visible && st.core.alttab_mode {
                                 st.core.cycle_next();
                                 InvalidateRect(st.overlay_hwnd, null(), 0);
+                                SwitchEffect::None
                             } else {
                                 st.core.base_mode = Mode::Switcher;
                                 st.core.alttab_mode = true;
@@ -1078,16 +1212,15 @@ mod win_app {
                                 if st.core.filtered_indices.len() > 1 {
                                     st.core.selected = 1;
                                 }
-                                st.focus_overlay();
-                                st.visible = true;
                                 st.start_modifier_watch();
-                                InvalidateRect(st.overlay_hwnd, null(), 0);
+                                st.prepare_show(false)
                             }
                         }
                         HOTKEY_ALTTAB_PREV => {
                             if st.visible && st.core.alttab_mode {
                                 st.core.cycle_prev();
                                 InvalidateRect(st.overlay_hwnd, null(), 0);
+                                SwitchEffect::None
                             } else {
                                 st.core.base_mode = Mode::Switcher;
                                 st.core.alttab_mode = true;
@@ -1095,14 +1228,14 @@ mod win_app {
                                 if st.core.filtered_indices.len() > 1 {
                                     st.core.selected = st.core.filtered_indices.len() - 1;
                                 }
-                                st.focus_overlay();
-                                st.visible = true;
                                 st.start_modifier_watch();
-                                InvalidateRect(st.overlay_hwnd, null(), 0);
+                                st.prepare_show(false)
                             }
                         }
-                        _ => {}
-                    });
+                        _ => SwitchEffect::None,
+                    })
+                    .unwrap_or(SwitchEffect::None);
+                    apply_switch_effect(eff);
                 } else {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
