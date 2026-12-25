@@ -34,4 +34,4 @@ python3 .claude/skills/formal-verify-zig-switch/scripts/check-mutation.py
 ## Coverage Record
 
 - Files: `src/core/search.rs`, `src/core/state.rs`, `src/core/bookmarks.rs`, `src/core/config.rs`
-- Sync commit: initial `main` commit
+- Sync status: audited after rustfmt + clippy fixes (zero behavioral change)

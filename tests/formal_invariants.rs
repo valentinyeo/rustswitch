@@ -2,7 +2,9 @@ use proptest::prelude::*;
 
 use zig_switch_rs::core::bookmarks::parse_edge_bookmarks_json;
 use zig_switch_rs::core::config::AppConfig;
-use zig_switch_rs::core::search::{compute_clusters, dedupe_launch_items, filter_windows, LaunchItem, WindowItem};
+use zig_switch_rs::core::search::{
+    compute_clusters, dedupe_launch_items, filter_windows, LaunchItem, WindowItem,
+};
 use zig_switch_rs::core::state::SwitcherState;
 
 fn window_strategy() -> impl Strategy<Value = WindowItem> {

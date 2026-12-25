@@ -103,7 +103,11 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
             Some(ExitCode::SUCCESS)
         }
         "--doctor" => {
-            let platform = if cfg!(windows) { "windows" } else { "non-windows" };
+            let platform = if cfg!(windows) {
+                "windows"
+            } else {
+                "non-windows"
+            };
             println!("ok version={VERSION} platform={platform} hook_free=true");
             Some(ExitCode::SUCCESS)
         }
@@ -157,7 +161,9 @@ mod win_app {
 
     use zig_switch_rs::core::bookmarks::parse_edge_bookmarks_json;
     use zig_switch_rs::core::config::AppConfig;
-    use zig_switch_rs::core::search::{dedupe_launch_items, strip_exe_suffix, LaunchItem, WindowItem};
+    use zig_switch_rs::core::search::{
+        dedupe_launch_items, strip_exe_suffix, LaunchItem, WindowItem,
+    };
     use zig_switch_rs::core::state::{Mode, SwitcherState};
 
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -167,11 +173,10 @@ mod win_app {
     use windows_sys::Win32::Graphics::Gdi::{
         BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
         CreateRoundRectRgn, CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint,
-        FillRect, GetStockObject, InvalidateRect, RoundRect, SelectObject, SetBkMode,
-        SetTextColor, SetWindowRgn, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
-        DEFAULT_PITCH, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
-        FF_DONTCARE, FW_NORMAL, HDC, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID,
-        SRCCOPY, TRANSPARENT,
+        FillRect, GetStockObject, InvalidateRect, RoundRect, SelectObject, SetBkMode, SetTextColor,
+        SetWindowRgn, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
+        DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, FF_DONTCARE,
+        FW_NORMAL, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
     };
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
     use windows_sys::Win32::System::Registry::{
@@ -195,12 +200,12 @@ mod win_app {
         GetClientRect, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindow,
         GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
         IsIconic, IsWindowVisible, KillTimer, LoadCursorW, MessageBoxW, PostMessageW,
-        PostQuitMessage, RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowPos,
-        ShowWindow, TranslateMessage, CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GWL_EXSTYLE,
-        GW_OWNER, IDC_ARROW, MB_ICONERROR, MB_OK, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE,
-        SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, WA_INACTIVE, WM_ACTIVATE, WM_CHAR, WM_CLOSE,
-        WM_DESTROY, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_PAINT, WM_SYSKEYDOWN,
-        WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        PostQuitMessage, RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
+        TranslateMessage, CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GWL_EXSTYLE, GW_OWNER, IDC_ARROW,
+        MB_ICONERROR, MB_OK, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE,
+        SW_RESTORE, SW_SHOW, WA_INACTIVE, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY,
+        WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_PAINT, WM_SYSKEYDOWN, WM_TIMER,
+        WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
 
     const HOTKEY_TOGGLE: i32 = 1;
@@ -364,8 +369,7 @@ mod win_app {
         let Ok(local) = env::var("LOCALAPPDATA") else {
             return Vec::new();
         };
-        let path = PathBuf::from(local)
-            .join("Microsoft\\Edge\\User Data\\Default\\Bookmarks");
+        let path = PathBuf::from(local).join("Microsoft\\Edge\\User Data\\Default\\Bookmarks");
         fs::read_to_string(path)
             .map(|s| parse_edge_bookmarks_json(&s))
             .unwrap_or_default()
@@ -380,7 +384,14 @@ mod win_app {
             }
             let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
             let mut hkey: HKEY = null_mut();
-            if RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) != 0 {
+            if RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut hkey,
+            ) != 0
+            {
                 return;
             }
             let name = to_wide("ZigSwitch");
@@ -407,9 +418,8 @@ mod win_app {
             } else {
                 GetWindowThreadProcessId(fg, null_mut())
             };
-            let att_tgt = tgt_tid != 0
-                && tgt_tid != cur_tid
-                && AttachThreadInput(cur_tid, tgt_tid, 1) != 0;
+            let att_tgt =
+                tgt_tid != 0 && tgt_tid != cur_tid && AttachThreadInput(cur_tid, tgt_tid, 1) != 0;
             let att_fg = fg_tid != 0
                 && fg_tid != cur_tid
                 && fg_tid != tgt_tid
@@ -483,9 +493,8 @@ mod win_app {
                 } else {
                     GetWindowThreadProcessId(fg, null_mut())
                 };
-                let att = fg_tid != 0
-                    && fg_tid != cur_tid
-                    && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+                let att =
+                    fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
                 BringWindowToTop(self.overlay_hwnd);
                 SetForegroundWindow(self.overlay_hwnd);
                 SetActiveWindow(self.overlay_hwnd);
@@ -551,7 +560,14 @@ mod win_app {
                     let verb = to_wide("open");
                     let target = to_wide(&path);
                     unsafe {
-                        ShellExecuteW(null_mut(), verb.as_ptr(), target.as_ptr(), null(), null(), SW_SHOW);
+                        ShellExecuteW(
+                            null_mut(),
+                            verb.as_ptr(),
+                            target.as_ptr(),
+                            null(),
+                            null(),
+                            SW_SHOW,
+                        );
                     }
                 }
                 Mode::Bookmarks => {
@@ -561,7 +577,14 @@ mod win_app {
                     let edge = to_wide("msedge");
                     let args = to_wide(&url);
                     unsafe {
-                        ShellExecuteW(null_mut(), verb.as_ptr(), edge.as_ptr(), args.as_ptr(), null(), SW_SHOW);
+                        ShellExecuteW(
+                            null_mut(),
+                            verb.as_ptr(),
+                            edge.as_ptr(),
+                            args.as_ptr(),
+                            null(),
+                            SW_SHOW,
+                        );
                     }
                 }
             }
@@ -608,7 +631,15 @@ mod win_app {
 
         let ob = SelectObject(mem, br_surf);
         let op = SelectObject(mem, pen_border);
-        RoundRect(mem, PADDING, PADDING, w - PADDING, PADDING + SEARCH_HEIGHT, 16, 16);
+        RoundRect(
+            mem,
+            PADDING,
+            PADDING,
+            w - PADDING,
+            PADDING + SEARCH_HEIGHT,
+            16,
+            16,
+        );
         SelectObject(mem, op);
         SelectObject(mem, ob);
 
@@ -637,7 +668,13 @@ mod win_app {
             bottom: PADDING + SEARCH_HEIGHT,
         };
         let sw = to_wide(prompt);
-        DrawTextW(mem, sw.as_ptr(), (sw.len() - 1) as i32, &mut s_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        DrawTextW(
+            mem,
+            sw.as_ptr(),
+            (sw.len() - 1) as i32,
+            &mut s_rc,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+        );
 
         let max_vis = st.core.visible_rows();
         if st.core.filtered_indices.is_empty() {
@@ -649,7 +686,13 @@ mod win_app {
                 bottom: LIST_TOP + ROW_HEIGHT,
             };
             let empty = to_wide("No matches");
-            DrawTextW(mem, empty.as_ptr(), (empty.len() - 1) as i32, &mut rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(
+                mem,
+                empty.as_ptr(),
+                (empty.len() - 1) as i32,
+                &mut rc,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            );
         } else {
             for slot in 0..max_vis {
                 let fi = st.core.scroll_offset + slot;
@@ -666,7 +709,15 @@ mod win_app {
                 if fi == st.core.selected {
                     let b = SelectObject(mem, br_sel);
                     let p = SelectObject(mem, GetStockObject(NULL_PEN));
-                    RoundRect(mem, row_rc.left, row_rc.top, row_rc.right, row_rc.bottom, 14, 14);
+                    RoundRect(
+                        mem,
+                        row_rc.left,
+                        row_rc.top,
+                        row_rc.right,
+                        row_rc.bottom,
+                        14,
+                        14,
+                    );
                     SelectObject(mem, p);
                     SelectObject(mem, b);
                     let marker = RECT {
@@ -697,7 +748,13 @@ mod win_app {
                     bottom: row_rc.bottom,
                 };
                 let pw = to_wide(primary);
-                DrawTextW(mem, pw.as_ptr(), (pw.len() - 1) as i32, &mut prc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                DrawTextW(
+                    mem,
+                    pw.as_ptr(),
+                    (pw.len() - 1) as i32,
+                    &mut prc,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+                );
 
                 SetTextColor(mem, rgb(0xa0, 0xa0, 0xa0));
                 let mut rrc = RECT {
@@ -707,7 +764,13 @@ mod win_app {
                     bottom: row_rc.bottom,
                 };
                 let rw = to_wide(secondary);
-                DrawTextW(mem, rw.as_ptr(), (rw.len() - 1) as i32, &mut rrc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                DrawTextW(
+                    mem,
+                    rw.as_ptr(),
+                    (rw.len() - 1) as i32,
+                    &mut rrc,
+                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+                );
             }
         }
 
@@ -720,7 +783,13 @@ mod win_app {
             bottom: h - 4,
         };
         let fw = to_wide(concat!("zigswitch v", env!("CARGO_PKG_VERSION")));
-        DrawTextW(mem, fw.as_ptr(), (fw.len() - 1) as i32, &mut frc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(
+            mem,
+            fw.as_ptr(),
+            (fw.len() - 1) as i32,
+            &mut frc,
+            DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
+        );
 
         SelectObject(mem, of);
         BitBlt(hdc_screen, 0, 0, w, h, mem, 0, 0, SRCCOPY);
@@ -735,12 +804,7 @@ mod win_app {
         EndPaint(hwnd, &ps);
     }
 
-    unsafe extern "system" fn wnd_proc(
-        hwnd: HWND,
-        msg: u32,
-        wp: WPARAM,
-        lp: LPARAM,
-    ) -> LRESULT {
+    unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         match msg {
             WM_PAINT => {
                 with_state(|st| paint(st, hwnd));
@@ -814,15 +878,14 @@ mod win_app {
             }
             WM_CHAR => {
                 let code = wp as u32;
-                if code >= 0x20 && code != 0x7F {
-                    if !(code == 0x20 && GetKeyState(VK_SHIFT as i32) < 0) {
-                        if let Some(ch) = char::from_u32(code) {
-                            with_state(|st| {
-                                st.core.push_char(ch);
-                                st.update_layout();
-                                InvalidateRect(hwnd, null(), 0);
-                            });
-                        }
+                let shift_space = code == 0x20 && GetKeyState(VK_SHIFT as i32) < 0;
+                if code >= 0x20 && code != 0x7F && !shift_space {
+                    if let Some(ch) = char::from_u32(code) {
+                        with_state(|st| {
+                            st.core.push_char(ch);
+                            st.update_layout();
+                            InvalidateRect(hwnd, null(), 0);
+                        });
                     }
                 }
                 0
@@ -876,7 +939,12 @@ mod win_app {
             {
                 let msg = to_wide("Failed to register Ctrl+Space hotkey. It may be in use.");
                 let title = to_wide("ZigSwitch Error");
-                MessageBoxW(null_mut(), msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+                MessageBoxW(
+                    null_mut(),
+                    msg.as_ptr(),
+                    title.as_ptr(),
+                    MB_OK | MB_ICONERROR,
+                );
                 return;
             }
             RegisterHotKey(

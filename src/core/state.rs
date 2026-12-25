@@ -1,6 +1,8 @@
 use crate::core::bookmarks::Bookmark;
 use crate::core::config::AppConfig;
-use crate::core::search::{compute_clusters, filter_windows, matches_search, Cluster, LaunchItem, WindowItem};
+use crate::core::search::{
+    compute_clusters, filter_windows, matches_search, Cluster, LaunchItem, WindowItem,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -205,7 +207,10 @@ impl SwitcherState {
         if self.filtered_indices.is_empty() {
             1
         } else {
-            self.filtered_indices.len().min(self.cfg.max_visible_rows).max(1)
+            self.filtered_indices
+                .len()
+                .min(self.cfg.max_visible_rows)
+                .max(1)
         }
     }
 
