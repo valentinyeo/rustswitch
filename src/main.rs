@@ -350,6 +350,9 @@ mod win_app {
                 }
                 apply_layout_hwnd(hwnd, w, h);
                 focus_overlay_hwnd(hwnd);
+                with_state(|st| {
+                    st.visible = true;
+                });
                 InvalidateRect(hwnd, null(), 0);
             }
             SwitchEffect::Hide(hwnd) => {
@@ -621,7 +624,6 @@ mod win_app {
 
         fn prepare_show(&mut self, release_alt: bool) -> SwitchEffect {
             let (w, h) = self.compute_layout();
-            self.visible = true;
             SwitchEffect::Show {
                 hwnd: self.overlay_hwnd,
                 w,
@@ -1027,6 +1029,56 @@ mod win_app {
                 }
                 0
             }
+            WM_HOTKEY => {
+                let eff = with_state(|st| match wp as i32 {
+                    HOTKEY_TOGGLE => {
+                        if st.visible {
+                            st.prepare_hide()
+                        } else {
+                            st.core.base_mode = Mode::Switcher;
+                            st.core.alttab_mode = false;
+                            st.refresh();
+                            st.prepare_show(false)
+                        }
+                    }
+                    HOTKEY_ALTTAB_NEXT => {
+                        if st.visible && st.core.alttab_mode {
+                            st.core.cycle_next();
+                            InvalidateRect(st.overlay_hwnd, null(), 0);
+                            SwitchEffect::None
+                        } else {
+                            st.core.base_mode = Mode::Switcher;
+                            st.core.alttab_mode = true;
+                            st.refresh();
+                            if st.core.filtered_indices.len() > 1 {
+                                st.core.selected = 1;
+                            }
+                            st.start_modifier_watch();
+                            st.prepare_show(false)
+                        }
+                    }
+                    HOTKEY_ALTTAB_PREV => {
+                        if st.visible && st.core.alttab_mode {
+                            st.core.cycle_prev();
+                            InvalidateRect(st.overlay_hwnd, null(), 0);
+                            SwitchEffect::None
+                        } else {
+                            st.core.base_mode = Mode::Switcher;
+                            st.core.alttab_mode = true;
+                            st.refresh();
+                            if st.core.filtered_indices.len() > 1 {
+                                st.core.selected = st.core.filtered_indices.len() - 1;
+                            }
+                            st.start_modifier_watch();
+                            st.prepare_show(false)
+                        }
+                    }
+                    _ => SwitchEffect::None,
+                })
+                .unwrap_or(SwitchEffect::None);
+                apply_switch_effect(eff);
+                0
+            }
             WM_ACTIVATE => {
                 if (wp & 0xFFFF) == WA_INACTIVE as usize {
                     let eff = with_state(|st| {
@@ -1056,36 +1108,6 @@ mod win_app {
                 .map(|p| PathBuf::from(p).join("zigswitch\\config.ini"))
                 .unwrap_or_else(|_| PathBuf::from("config.ini"));
             let cfg = AppConfig::load_file(&cfg_path);
-
-            if RegisterHotKey(
-                null_mut(),
-                HOTKEY_TOGGLE,
-                MOD_CONTROL | MOD_NOREPEAT,
-                VK_SPACE as u32,
-            ) == 0
-            {
-                let msg = to_wide("Failed to register Ctrl+Space hotkey. It may be in use.");
-                let title = to_wide("ZigSwitch Error");
-                MessageBoxW(
-                    null_mut(),
-                    msg.as_ptr(),
-                    title.as_ptr(),
-                    MB_OK | MB_ICONERROR,
-                );
-                return;
-            }
-            RegisterHotKey(
-                null_mut(),
-                HOTKEY_ALTTAB_NEXT,
-                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-                VK_DOWN as u32,
-            );
-            RegisterHotKey(
-                null_mut(),
-                HOTKEY_ALTTAB_PREV,
-                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-                VK_UP as u32,
-            );
 
             let hinst = GetModuleHandleW(null());
             let cls = to_wide("ZigSwitchOverlay");
@@ -1124,6 +1146,31 @@ mod win_app {
             if hwnd.is_null() {
                 return;
             }
+
+            if RegisterHotKey(
+                hwnd,
+                HOTKEY_TOGGLE,
+                MOD_CONTROL | MOD_NOREPEAT,
+                VK_SPACE as u32,
+            ) == 0
+            {
+                let msg = to_wide("Failed to register Ctrl+Space hotkey. It may be in use.");
+                let cap = to_wide("ZigSwitch Error");
+                MessageBoxW(null_mut(), msg.as_ptr(), cap.as_ptr(), MB_OK | MB_ICONERROR);
+                return;
+            }
+            RegisterHotKey(
+                hwnd,
+                HOTKEY_ALTTAB_NEXT,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                VK_DOWN as u32,
+            );
+            RegisterHotKey(
+                hwnd,
+                HOTKEY_ALTTAB_PREV,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                VK_UP as u32,
+            );
 
             let face = to_wide("Segoe UI Variable");
             let font = CreateFontW(
@@ -1180,67 +1227,17 @@ mod win_app {
 
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-                if msg.message == WM_HOTKEY {
-                    let eff = with_state(|st| match msg.wParam as i32 {
-                        HOTKEY_TOGGLE => {
-                            if st.visible {
-                                st.prepare_hide()
-                            } else {
-                                st.core.base_mode = Mode::Switcher;
-                                st.core.alttab_mode = false;
-                                st.refresh();
-                                st.prepare_show(false)
-                            }
-                        }
-                        HOTKEY_ALTTAB_NEXT => {
-                            if st.visible && st.core.alttab_mode {
-                                st.core.cycle_next();
-                                InvalidateRect(st.overlay_hwnd, null(), 0);
-                                SwitchEffect::None
-                            } else {
-                                st.core.base_mode = Mode::Switcher;
-                                st.core.alttab_mode = true;
-                                st.refresh();
-                                if st.core.filtered_indices.len() > 1 {
-                                    st.core.selected = 1;
-                                }
-                                st.start_modifier_watch();
-                                st.prepare_show(false)
-                            }
-                        }
-                        HOTKEY_ALTTAB_PREV => {
-                            if st.visible && st.core.alttab_mode {
-                                st.core.cycle_prev();
-                                InvalidateRect(st.overlay_hwnd, null(), 0);
-                                SwitchEffect::None
-                            } else {
-                                st.core.base_mode = Mode::Switcher;
-                                st.core.alttab_mode = true;
-                                st.refresh();
-                                if st.core.filtered_indices.len() > 1 {
-                                    st.core.selected = st.core.filtered_indices.len() - 1;
-                                }
-                                st.start_modifier_watch();
-                                st.prepare_show(false)
-                            }
-                        }
-                        _ => SwitchEffect::None,
-                    })
-                    .unwrap_or(SwitchEffect::None);
-                    apply_switch_effect(eff);
-                } else {
-                    TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
             }
 
             with_state(|st| {
                 DeleteObject(st.font);
                 DeleteObject(st.version_font);
             });
-            UnregisterHotKey(null_mut(), HOTKEY_TOGGLE);
-            UnregisterHotKey(null_mut(), HOTKEY_ALTTAB_NEXT);
-            UnregisterHotKey(null_mut(), HOTKEY_ALTTAB_PREV);
+            UnregisterHotKey(hwnd, HOTKEY_TOGGLE);
+            UnregisterHotKey(hwnd, HOTKEY_ALTTAB_NEXT);
+            UnregisterHotKey(hwnd, HOTKEY_ALTTAB_PREV);
         }
     }
 }
