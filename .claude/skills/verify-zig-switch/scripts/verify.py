@@ -70,7 +70,7 @@ def main() -> int:
                 raise AssertionError(f"Missing {expect_sub!r} in stdout: {res}")
             return res
 
-        check([str(binary), "--version"], 0, "zigswitch ")
+        check([str(binary), "--version"], 0, "rustswitch ")
         check([str(binary), "--help"], 0, "Ctrl+Space")
         check([str(binary), "--doctor"], 0, "hook_free=true")
         check([str(binary), "--self-test", "--bookmarks", str(bm_fixture)], 0, "bookmarks=2")

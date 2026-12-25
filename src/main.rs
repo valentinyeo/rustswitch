@@ -89,12 +89,12 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
     let first = args.first().map(String::as_str)?;
     match first {
         "--version" | "-V" => {
-            println!("zigswitch {VERSION}");
+            println!("rustswitch {VERSION}");
             Some(ExitCode::SUCCESS)
         }
         "--help" | "-h" => {
             println!(
-                "zigswitch {VERSION}\n\n\
+                "rustswitch {VERSION}\n\n\
                  Keyboard-driven Windows window switcher, Edge bookmark finder, and launcher.\n\n\
                  Hotkeys: Ctrl+Space (search), Ctrl+Alt+Down/Up (Alt+Tab replacement, hook-free).\n\
                  Prefixes: b: bookmarks, s: Start Menu apps.\n\
@@ -122,7 +122,7 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
                     Some(ExitCode::SUCCESS)
                 }
                 Err(err) => {
-                    eprintln!("zigswitch self-test failed: {err}");
+                    eprintln!("rustswitch self-test failed: {err}");
                     Some(ExitCode::from(1))
                 }
             }
@@ -137,7 +137,7 @@ fn main() -> ExitCode {
     if let Some(code) = handle_cli_flags(&args) {
         return code;
     }
-    eprintln!("zigswitch GUI runs on Windows. Pass --self-test or --doctor on Linux.");
+    eprintln!("rustswitch GUI runs on Windows. Pass --self-test or --doctor on Linux.");
     ExitCode::from(1)
 }
 
@@ -550,7 +550,7 @@ mod win_app {
             {
                 return;
             }
-            let name = to_wide("ZigSwitch");
+            let name = to_wide("RustSwitch");
             let byte_len = (len + 1) * 2;
             RegSetValueExW(
                 hkey,
@@ -896,7 +896,7 @@ mod win_app {
             right: w - PADDING,
             bottom: h - 4,
         };
-        let fw = to_wide(concat!("zigswitch v", env!("CARGO_PKG_VERSION")));
+        let fw = to_wide(concat!("rustswitch v", env!("CARGO_PKG_VERSION")));
         DrawTextW(
             mem,
             fw.as_ptr(),
@@ -1110,7 +1110,7 @@ mod win_app {
             let cfg = AppConfig::load_file(&cfg_path);
 
             let hinst = GetModuleHandleW(null());
-            let cls = to_wide("ZigSwitchOverlay");
+            let cls = to_wide("RustSwitchOverlay");
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,
@@ -1128,7 +1128,7 @@ mod win_app {
             if RegisterClassExW(&wc) == 0 {
                 return;
             }
-            let title = to_wide("ZigSwitch");
+            let title = to_wide("RustSwitch");
             let hwnd = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                 cls.as_ptr(),
@@ -1155,7 +1155,7 @@ mod win_app {
             ) == 0
             {
                 let msg = to_wide("Failed to register Ctrl+Space hotkey. It may be in use.");
-                let cap = to_wide("ZigSwitch Error");
+                let cap = to_wide("RustSwitch Error");
                 MessageBoxW(null_mut(), msg.as_ptr(), cap.as_ptr(), MB_OK | MB_ICONERROR);
                 return;
             }

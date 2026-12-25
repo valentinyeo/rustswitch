@@ -1,6 +1,6 @@
 [package]
-name = "zig-switch-rs"
-version = "0.6.1"
+name = "rustswitch"
+version = "0.2.0"
 edition = "2021"
 description = "Lightweight keyboard-driven Windows window switcher, bookmark finder, and launcher rewritten in Rust"
 license = "MIT"
@@ -10,7 +10,7 @@ name = "zig_switch_rs"
 path = "src/lib.rs"
 
 [[bin]]
-name = "zigswitch"
+name = "rustswitch"
 path = "src/main.rs"
 
 [features]

@@ -1,4 +1,4 @@
-# zig-switch-rs
+# rustswitch
 
 Lightweight keyboard-driven Windows window switcher, Edge bookmark finder, and Start Menu app launcher rewritten in Rust from Zig.
 
@@ -13,7 +13,7 @@ Lightweight keyboard-driven Windows window switcher, Edge bookmark finder, and S
 
 ## Downloads
 
-Pre-built `zigswitch-windows-x64.exe` and `SHA256SUMS.txt` are published on [GitHub Releases](https://github.com/valentinyeo/zig-switch-rs/releases).
+Pre-built `rustswitch-windows-x64.exe` and `SHA256SUMS.txt` are published on [GitHub Releases](https://github.com/valentinyeo/rustswitch/releases).
 
 ## Verification
 

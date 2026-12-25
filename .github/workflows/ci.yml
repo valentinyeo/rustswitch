@@ -25,7 +25,7 @@ jobs:
       - name: Build release binary
         run: cargo build --release
       - name: Run verification skill end-to-end
-        run: python3 .claude/skills/verify-zig-switch/scripts/verify.py --bin target/release/zigswitch
+        run: python3 .claude/skills/verify-zig-switch/scripts/verify.py --bin target/release/rustswitch
       - name: Upload verification evidence
         uses: actions/upload-artifact@v4
         with:
@@ -47,7 +47,7 @@ jobs:
       - name: Build release executable
         run: cargo build --release
       - name: Run verification skill on Windows executable
-        run: python .claude/skills/verify-zig-switch/scripts/verify.py --bin target/release/zigswitch.exe
+        run: python .claude/skills/verify-zig-switch/scripts/verify.py --bin target/release/rustswitch.exe
       - name: Upload verification evidence
         uses: actions/upload-artifact@v4
         with:
