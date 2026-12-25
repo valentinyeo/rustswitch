@@ -297,15 +297,7 @@ mod win_app {
         let sh = GetSystemMetrics(SM_CYSCREEN);
         let x = (sw - w) / 2;
         let y = (sh - h) / 3;
-        SetWindowPos(
-            hwnd,
-            null_mut(),
-            x,
-            y,
-            w,
-            h,
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        );
+        SetWindowPos(hwnd, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
         let corner: u32 = DWMWCP_ROUND as u32;
         if DwmSetWindowAttribute(
             hwnd,
