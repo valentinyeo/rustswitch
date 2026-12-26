@@ -198,7 +198,7 @@ mod win_app {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumWindows,
-        GetClientRect, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindow,
+        FindWindowW, GetClientRect, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindow,
         GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
         IsIconic, IsWindowVisible, KillTimer, LoadCursorW, MessageBoxW, PostMessageW,
         PostQuitMessage, RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
@@ -1111,6 +1111,11 @@ mod win_app {
 
             let hinst = GetModuleHandleW(null());
             let cls = to_wide("RustSwitchOverlay");
+            let existing = FindWindowW(cls.as_ptr(), null());
+            if !existing.is_null() {
+                PostMessageW(existing, WM_HOTKEY, HOTKEY_TOGGLE as usize, 0);
+                return;
+            }
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,
